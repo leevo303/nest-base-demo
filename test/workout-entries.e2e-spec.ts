@@ -144,4 +144,94 @@ describe('WorkoutEntriesController (e2e)', () => {
     );
     expect(Number(rows[0].count)).toBe(0);
   });
+
+  describe('GET /workout-entries (history)', () => {
+    const historyUserId = `${userId}-history`;
+
+    beforeAll(async () => {
+      await request(app.getHttpServer())
+        .post('/api/workout-entries')
+        .send({
+          userId: historyUserId,
+          entries: [
+            {
+              date: '2026-06-01',
+              exerciseName: 'Bench Press',
+              sets: [{ reps: 5, weight: 90, unit: 'kg' }],
+            },
+            {
+              date: '2026-06-15',
+              exerciseName: 'Bench Press',
+              sets: [{ reps: 5, weight: 95, unit: 'kg' }],
+            },
+            {
+              date: '2026-06-20',
+              exerciseName: 'Deadlift',
+              sets: [{ reps: 3, weight: 150, unit: 'kg' }],
+            },
+          ],
+        })
+        .expect(201);
+    });
+
+    it('paginates with a cursor, newest first, no overlap between pages', async () => {
+      const page1 = await request(app.getHttpServer())
+        .get('/api/workout-entries')
+        .query({ userId: historyUserId, limit: 2 })
+        .expect(200);
+
+      expect(page1.body.data.items).toHaveLength(2);
+      expect(page1.body.data.items[0].date).toBe('2026-06-20');
+      expect(page1.body.data.hasMore).toBe(true);
+
+      const page2 = await request(app.getHttpServer())
+        .get('/api/workout-entries')
+        .query({
+          userId: historyUserId,
+          limit: 2,
+          cursor: page1.body.data.nextCursor,
+        })
+        .expect(200);
+
+      expect(page2.body.data.items).toHaveLength(1);
+      expect(page2.body.data.items[0].date).toBe('2026-06-01');
+      expect(page2.body.data.hasMore).toBe(false);
+
+      const page1Ids = page1.body.data.items.map((i: { id: string }) => i.id);
+      const page2Ids = page2.body.data.items.map((i: { id: string }) => i.id);
+      expect(page1Ids.some((id: string) => page2Ids.includes(id))).toBe(
+        false,
+      );
+    });
+
+    it('converts weights to the requested unit', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/workout-entries')
+        .query({
+          userId: historyUserId,
+          exerciseName: 'Deadlift',
+          unit: 'lb',
+        })
+        .expect(200);
+
+      const [set] = response.body.data.items[0].sets;
+      expect(set.unit).toBe('lb');
+      expect(set.weightKg).toBe(150);
+      expect(set.weight).toBeCloseTo(330.69, 1);
+    });
+
+    it('returns 200 with an empty array and a message for a date range with no data', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/workout-entries')
+        .query({
+          userId: historyUserId,
+          dateFrom: '2020-01-01',
+          dateTo: '2020-01-31',
+        })
+        .expect(200);
+
+      expect(response.body.data.items).toEqual([]);
+      expect(response.body.data.message).toBeTruthy();
+    });
+  });
 });

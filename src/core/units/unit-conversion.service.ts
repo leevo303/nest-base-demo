@@ -9,6 +9,13 @@ export class UnitConversionService {
     return Object.prototype.hasOwnProperty.call(WEIGHT_UNITS, unit);
   }
 
+  /** Throws the same structured 400 as toKg/fromKg, without needing a value. */
+  assertSupported(unit: string): void {
+    if (!this.isSupported(unit)) {
+      throw this.unsupportedUnitError(unit);
+    }
+  }
+
   supportedUnits(): string[] {
     return Object.keys(WEIGHT_UNITS);
   }

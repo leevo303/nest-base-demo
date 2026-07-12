@@ -1,12 +1,43 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Brackets, In, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BaseService } from 'core/services/base.service';
 import { UnitConversionService } from 'core/units/unit-conversion.service';
+import { ExercisesService } from 'modules/exercises/exercises.service';
 import { WorkoutEntry } from './entities/workout-entry.entity';
 import { WorkoutSet } from './entities/workout-set.entity';
 import { CreateWorkoutEntryItemRequestDto } from './dto/request.dto';
+import { decodeCursor, encodeCursor } from './cursor.util';
+
+export interface WorkoutHistoryFilters {
+  exerciseName?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  muscleGroup?: string;
+}
+
+export interface WorkoutHistorySetView {
+  id: string;
+  reps: number;
+  weight: number;
+  unit: string;
+  weightKg: number;
+}
+
+export interface WorkoutHistoryEntryView {
+  id: string;
+  userId: string;
+  date: string;
+  exerciseName: string;
+  sets: WorkoutHistorySetView[];
+}
+
+export interface WorkoutHistoryPage {
+  items: WorkoutHistoryEntryView[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
 
 @Injectable()
 export class WorkoutEntriesService extends BaseService<WorkoutEntry> {
@@ -14,6 +45,7 @@ export class WorkoutEntriesService extends BaseService<WorkoutEntry> {
     @InjectRepository(WorkoutEntry)
     private readonly workoutEntryRepository: Repository<WorkoutEntry>,
     private readonly unitConversionService: UnitConversionService,
+    private readonly exercisesService: ExercisesService,
   ) {
     super(workoutEntryRepository);
   }
@@ -64,5 +96,122 @@ export class WorkoutEntriesService extends BaseService<WorkoutEntry> {
     return Promise.all(
       entities.map((entity) => this.workoutEntryRepository.save(entity)),
     );
+  }
+
+  /**
+   * Feature 2 — cursor-paginated history, per docs/architecture.md §9 and
+   * docs/flows.md's edge-case matrix (empty result is a normal 200, not an
+   * error — the controller adds the "no data" message, this just returns
+   * an empty page).
+   *
+   * Two-step query on purpose: TypeORM's take()/skip() operate on *joined
+   * rows*, not distinct parent entities, when combined with
+   * leftJoinAndSelect on a one-to-many (sets) — an entry with 3 sets would
+   * count as 3 rows toward the limit. Step 1 resolves just the page of
+   * entry ids (no join); step 2 loads those specific entries with their
+   * sets attached.
+   */
+  async findHistory(
+    userId: string,
+    filters: WorkoutHistoryFilters,
+    unit: string,
+    cursor: string | undefined,
+    limit: number,
+  ): Promise<WorkoutHistoryPage> {
+    this.unitConversionService.assertSupported(unit);
+
+    let muscleGroupNames: string[] | undefined;
+    if (filters.muscleGroup) {
+      muscleGroupNames = await this.exercisesService.findNamesByMuscleGroup(
+        filters.muscleGroup,
+      );
+
+      if (!muscleGroupNames.length) {
+        return { items: [], nextCursor: null, hasMore: false };
+      }
+    }
+
+    const idQuery = this.workoutEntryRepository
+      .createQueryBuilder('entry')
+      .select('entry.id')
+      .where('entry.userId = :userId', { userId })
+      .orderBy('entry.date', 'DESC')
+      .addOrderBy('entry.id', 'DESC')
+      .take(limit + 1);
+
+    if (filters.exerciseName) {
+      idQuery.andWhere('entry.exerciseName ILIKE :exerciseName', {
+        exerciseName: `%${filters.exerciseName}%`,
+      });
+    }
+    if (filters.dateFrom) {
+      idQuery.andWhere('entry.date >= :dateFrom', {
+        dateFrom: filters.dateFrom,
+      });
+    }
+    if (filters.dateTo) {
+      idQuery.andWhere('entry.date <= :dateTo', { dateTo: filters.dateTo });
+    }
+    if (muscleGroupNames) {
+      idQuery.andWhere('entry.exerciseName IN (:...muscleGroupNames)', {
+        muscleGroupNames,
+      });
+    }
+    if (cursor) {
+      const decoded = decodeCursor(cursor);
+      idQuery.andWhere(
+        new Brackets((qb) => {
+          qb.where('entry.date < :cursorDate', {
+            cursorDate: decoded.date,
+          }).orWhere(
+            new Brackets((qb2) => {
+              qb2
+                .where('entry.date = :cursorDate', { cursorDate: decoded.date })
+                .andWhere('entry.id < :cursorId', { cursorId: decoded.id });
+            }),
+          );
+        }),
+      );
+    }
+
+    const page = await idQuery.getMany();
+    const hasMore = page.length > limit;
+    const pageIds = (hasMore ? page.slice(0, limit) : page).map(
+      (entry) => entry.id,
+    );
+
+    if (!pageIds.length) {
+      return { items: [], nextCursor: null, hasMore: false };
+    }
+
+    const fullEntries = await this.workoutEntryRepository.find({
+      where: { id: In(pageIds) },
+      relations: ['sets'],
+    });
+    const entriesById = new Map(fullEntries.map((entry) => [entry.id, entry]));
+    const orderedEntries = pageIds
+      .map((id) => entriesById.get(id))
+      .filter((entry): entry is WorkoutEntry => Boolean(entry));
+
+    const lastEntry = orderedEntries[orderedEntries.length - 1];
+    const nextCursor = hasMore
+      ? encodeCursor({ date: lastEntry.date, id: lastEntry.id })
+      : null;
+
+    const items: WorkoutHistoryEntryView[] = orderedEntries.map((entry) => ({
+      id: entry.id,
+      userId: entry.userId,
+      date: entry.date,
+      exerciseName: entry.exerciseName,
+      sets: entry.sets.map((set) => ({
+        id: set.id,
+        reps: set.reps,
+        weight: this.unitConversionService.fromKg(set.weightKg, unit),
+        unit,
+        weightKg: set.weightKg,
+      })),
+    }));
+
+    return { items, nextCursor, hasMore };
   }
 }

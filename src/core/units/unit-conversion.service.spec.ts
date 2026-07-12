@@ -22,6 +22,16 @@ describe('UnitConversionService', () => {
     });
   });
 
+  describe('assertSupported', () => {
+    it('does not throw for a supported unit', () => {
+      expect(() => service.assertSupported('kg')).not.toThrow();
+    });
+
+    it('throws the same structured 400 as toKg/fromKg for an unsupported unit', () => {
+      expect(() => service.assertSupported('stone')).toThrow(HttpException);
+    });
+  });
+
   describe('toKg', () => {
     it('is a no-op for kg', () => {
       expect(service.toKg('kg', 100)).toBe(100);
