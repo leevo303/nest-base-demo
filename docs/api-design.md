@@ -160,11 +160,20 @@ filters."`.
 
 ## 3. `GET /workout-entries/personal-records` — PRs
 
-Query params: `userId` (required), `exerciseName` (required), `unit`
-(optional, default kg), and optionally a comparison range: `compareFrom1`,
-`compareTo1`, `compareFrom2`, `compareTo2` (or a simpler `period=this-month`
-/`last-month` shorthand — decide during implementation, document whichever
-is chosen).
+Query params: `userId` (required), `exerciseName` (required, **exact**
+match — a PR is scoped to one specific exercise, unlike history's partial
+match), `unit` (optional, default kg).
+
+**Comparison range — decided during implementation**: explicit
+`currentFrom`, `currentTo`, `previousFrom`, `previousTo` (all four ISO
+dates), not a `period=this-month`/`last-month` shorthand. Reasons: (a) it
+avoids baking a calendar/timezone-dependent notion of "month boundary"
+into the server — the client (which knows the user's local calendar)
+computes the two ranges and passes them explicitly; (b) it's symmetric
+with `dateFrom`/`dateTo` already used elsewhere in this API. Lenient
+all-or-nothing: `comparison` is computed only when **all four** are
+present; if only some are given, they're ignored (no validation error) and
+`comparison` is simply omitted — documented behavior, not a bug.
 
 Response `200`:
 ```json
@@ -190,9 +199,20 @@ requested. Single-data-point exercises still return `maxWeight`/`maxVolume`/
 `estimated1RM` (all well-defined with 1 point) — the "no trend possible"
 edge case applies to feature 4 (progress chart), not feature 3.
 
+No workout data at all for `(userId, exerciseName)`: `200`, not an error —
+`maxWeight`/`maxVolume`/`estimated1RM` are `null` and a `message` explains
+why, matching the assignment's "empty result, not an error" principle
+applied to this endpoint too (only the history endpoint's exact wording
+mentions "date ranges," but the same reasoning clearly extends here).
+
 1RM formula (Epley): `weight * (1 + reps / 30)`, computed in
 `core/calculations/one-rep-max.ts` as a pure, independently unit-tested
-function — not inlined in the service.
+function — not inlined in the service. SQL does the *ranking* (which set
+wins each metric, via `ORDER BY ... DESC LIMIT 1` per docs/flows.md, not
+pulling all rows into Node), but the *displayed* 1RM/volume values are
+computed by calling the same tested TS functions on the winning row —
+avoids two slightly-different implementations of the same formula
+(SQL's `/30.0` vs TS's `/30`) drifting apart.
 
 ## 4. `GET /workout-entries/progress` — progress chart (optional, feature 4)
 

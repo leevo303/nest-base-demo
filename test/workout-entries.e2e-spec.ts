@@ -199,9 +199,7 @@ describe('WorkoutEntriesController (e2e)', () => {
 
       const page1Ids = page1.body.data.items.map((i: { id: string }) => i.id);
       const page2Ids = page2.body.data.items.map((i: { id: string }) => i.id);
-      expect(page1Ids.some((id: string) => page2Ids.includes(id))).toBe(
-        false,
-      );
+      expect(page1Ids.some((id: string) => page2Ids.includes(id))).toBe(false);
     });
 
     it('converts weights to the requested unit', async () => {

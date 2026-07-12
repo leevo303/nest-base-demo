@@ -15,6 +15,7 @@ import { UserModule } from './user/user.module';
 import { HealthModule } from './health/health.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { WorkoutEntriesModule } from './workout-entries/workout-entries.module';
+import { PersonalRecordsModule } from './personal-records/personal-records.module';
 import { ExceptionFilter } from 'core/filters/exception.filter';
 import { TrimPipe } from 'core/pipes/trim.pipe';
 import { UnitsModule } from 'core/units/units.module';
@@ -51,6 +52,7 @@ import { UnitsModule } from 'core/units/units.module';
     UserModule,
     ExercisesModule,
     WorkoutEntriesModule,
+    PersonalRecordsModule,
   ],
   controllers: [],
   providers: [
