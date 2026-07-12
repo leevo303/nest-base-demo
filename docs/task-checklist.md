@@ -36,8 +36,7 @@ progresses — don't let this drift from CLAUDE.md's scope statement.
 - [ ] Single-data-point exercise → explicit "insufficient data" signal —
       **N/A, feature 4 (progress chart) not built** (optional, skipped per
       scope)
-- [ ] Timezone strategy documented in README — documented in
-      docs/architecture.md §8; still needs porting into README.md
+- [x] Timezone strategy documented in README (also in docs/architecture.md §8)
 - [x] Concurrent writes handled (bulk insert is one `@Transactional()`
       block; verified e2e that a bad unit anywhere in a batch rolls back
       the whole batch, not just that entry)
@@ -59,18 +58,25 @@ progresses — don't let this drift from CLAUDE.md's scope statement.
 
 ## Deliverables
 
-- [ ] GitHub repo with iterative, meaningful commit history (not one giant
-      commit) — commit as you go, per CLAUDE.md
-- [ ] `README.md`:
-  - [ ] Architecture overview (diagram — reuse/adapt the mermaid diagram
-        from docs/architecture.md)
-  - [ ] Setup instructions — must work via `docker compose up`
-  - [ ] API documentation (endpoints, request/response, error codes) —
-        derived from docs/api-design.md, kept in sync
-  - [ ] Database schema explanation and design decisions — derived from
-        docs/database-schema.md
-  - [ ] Trade-offs and "what I'd change at scale"
-- [ ] `AI_WORKFLOW.md` — filled in incrementally (see that file's template)
+- [x] GitHub repo with iterative, meaningful commit history (not one giant
+      commit) — one commit per logical phase throughout; note in
+      AI_WORKFLOW.md / CLAUDE.md that early repo history includes a git
+      history incident (external tool wiped it once) — accepted and
+      rebuilt forward from that point, doesn't affect this assignment's
+      own commit history quality
+- [x] `README.md`:
+  - [x] Architecture overview (diagram — mermaid sequence diagram; full ER
+        diagram lives in docs/database-schema.md, linked from README)
+  - [x] Setup instructions — verified working end-to-end via
+        `docker compose up` (a real bug was found and fixed doing this —
+        see AI_WORKFLOW.md)
+  - [x] API documentation (endpoints, request/response, error codes) —
+        summarized in README, full detail in docs/api-design.md
+  - [x] Database schema explanation and design decisions — summarized in
+        README, full detail in docs/database-schema.md
+  - [x] Trade-offs and "what I'd change at scale"
+- [x] `AI_WORKFLOW.md` — filled in incrementally, not reconstructed after
+      the fact
 - [ ] Video walkthrough (English, 15–20 min):
   - [ ] Architecture decisions and why
   - [ ] Live demo of all implemented APIs, including edge cases/errors

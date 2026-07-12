@@ -94,6 +94,34 @@ produces meaningful AI-assisted work should add an entry below.
 
 ## Notes
 
-_Anything else worth mentioning about the AI-assisted workflow: places
-where AI sped things up a lot, places where it was net-negative, how
-debugging AI-generated code differed from debugging your own, etc._
+Two more real bugs worth recording (beyond the required minimum above),
+both found only by actually running the endpoints against a live Postgres,
+not by build/lint/inspection — the recurring pattern across this whole
+project is that AI-generated code that type-checks and lints cleanly still
+needs to be *executed* to catch this class of bug:
+
+- **Exception filter dropped nested validation errors.** Feature 1's bulk
+  endpoint uses `@ValidateNested({ each: true })` for `entries[].sets[]`.
+  The pre-existing (reused, not written this session) global exception
+  filter only read `ValidationError.constraints` at the top level; nested
+  violations live under `.children` and were silently discarded, so a 400
+  for an empty `sets` array came back with `messageErrors: {}` — technically
+  correct status code, useless body. Fixed by recursively flattening the
+  `ValidationError` tree in the shared filter (not a one-off patch on this
+  endpoint), so any future nested DTO gets this for free.
+- **Raw SQL query returned a timezone-shifted date.** Feature 3's PR
+  ranking queries use `getRawOne()` (deliberately, to avoid a TypeORM
+  pagination pitfall elsewhere — see docs/architecture.md). Raw queries
+  bypass TypeORM's entity-level column-type conversion, so a Postgres
+  `date` column came back as a JS `Date` object instead of a string, and
+  serialized as `"2026-05-19T17:00:00.000Z"` instead of `"2026-05-20"` —
+  an off-by-one-day bug hiding inside a correctly-typed response. Fixed
+  with an explicit `CAST(entry.date AS text)` in the SQL.
+
+Both bugs share a shape: the AI-written code was internally consistent and
+passed type-checking, but made an incorrect assumption about a framework's
+behavior at a boundary (validation-error shape; raw-query type coercion)
+that only running the real request/response cycle exposed. This is the
+concrete argument for why "verify end-to-end" was a fixed step in every
+phase (see CLAUDE.md's "before marking any endpoint done" rule) rather than
+trusting build+lint+unit-tests alone.
