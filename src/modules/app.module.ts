@@ -13,8 +13,11 @@ import { DatabaseModule } from './database.module';
 import { AuthModule } from './auth/auth.module';
 import { UserModule } from './user/user.module';
 import { HealthModule } from './health/health.module';
+import { ExercisesModule } from './exercises/exercises.module';
+import { WorkoutEntriesModule } from './workout-entries/workout-entries.module';
 import { ExceptionFilter } from 'core/filters/exception.filter';
 import { TrimPipe } from 'core/pipes/trim.pipe';
+import { UnitsModule } from 'core/units/units.module';
 
 @Module({
   imports: [
@@ -43,8 +46,11 @@ import { TrimPipe } from 'core/pipes/trim.pipe';
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     DatabaseModule,
+    UnitsModule,
     HealthModule,
     UserModule,
+    ExercisesModule,
+    WorkoutEntriesModule,
   ],
   controllers: [],
   providers: [
