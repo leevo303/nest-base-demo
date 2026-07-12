@@ -1,4 +1,3 @@
-version: '3.8'
 services:
   app:
     build:
@@ -9,8 +8,14 @@ services:
     environment:
       - NODE_ENV=${NODE_ENV}
       - PORT=${PORT}
-      - DATABASE_HOST=${DATABASE_HOST}
-      - DATABASE_PORT=${DATABASE_PORT}
+      # Fixed on purpose, not ${DATABASE_HOST}/${DATABASE_PORT}: those come
+      # from .env for *local* (non-Docker) use, where Postgres's port is
+      # exposed to the host. Inside this container, "localhost" is the app
+      # container itself — the database is only reachable at the compose
+      # service name "database" on its *internal* port 5432, regardless of
+      # whatever host port DATABASE_PORT maps it to below.
+      - DATABASE_HOST=database
+      - DATABASE_PORT=5432
       - DATABASE_USER=${DATABASE_USER}
       - DATABASE_PASSWORD=${DATABASE_PASSWORD}
       - DATABASE_NAME=${DATABASE_NAME}

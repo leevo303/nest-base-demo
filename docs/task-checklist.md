@@ -5,12 +5,14 @@ progresses — don't let this drift from CLAUDE.md's scope statement.
 
 ## Core features
 
-- [ ] **1. Log a workout entry** — bulk logging, per-set unit + normalized
-      kg stored, unit validation
-- [ ] **2. Get workout history** — filters (exercise name partial match,
-      date range, muscle group), unit-converted response, cursor pagination
-- [ ] **3. Get personal records** — max weight, max volume, estimated 1RM
-      (Epley), PR date, time-range comparison
+- [x] **1. Log a workout entry** — bulk logging, per-set unit + normalized
+      kg stored, unit validation. `POST /workout-entries`.
+- [x] **2. Get workout history** — filters (exercise name partial match,
+      date range, muscle group), unit-converted response, cursor pagination.
+      `GET /workout-entries`.
+- [x] **3. Get personal records** — max weight, max volume, estimated 1RM
+      (Epley), PR date, time-range comparison.
+      `GET /workout-entries/personal-records`.
 - [ ] ⏭️ **4. Progress chart data** — *optional per recruiter email.* Only
       attempt after 1–3 are done, tested, and documented.
 - [ ] ⏭️ **5. Workout summary & insights** — *optional per recruiter email.*
@@ -22,26 +24,38 @@ progresses — don't let this drift from CLAUDE.md's scope statement.
 
 ## Edge cases & error handling (apply to whatever features are built)
 
-- [ ] Invalid/unsupported weight unit → structured 400
-- [ ] Missing/malformed fields (null date, negative weight/reps, empty sets)
-      → structured 400 with field-level errors
-- [ ] Empty-result date ranges → 200 + empty array + message, not an error
-- [ ] Single-data-point exercise → explicit "insufficient data" signal, not
-      a fabricated trend or a crash
-- [ ] Timezone strategy documented in README
-- [ ] Concurrent writes handled (transactional bulk insert; documented
-      reasoning for why this isn't a lost-update problem)
-- [ ] Performance sanity-checked against a 50k-row seed for one user
-      (at minimum: `EXPLAIN ANALYZE` the history and PR queries once seeded)
+- [x] Invalid/unsupported weight unit → structured 400 (`messageCode:
+      UNSUPPORTED_UNIT`), verified e2e for both log and history/PR endpoints
+- [x] Missing/malformed fields (null date, negative weight/reps, empty sets)
+      → structured 400 with field-level `messageErrors` (including nested
+      `entries[0].sets[0].weight`-style paths — required a real fix to the
+      shared exception filter, see AI_WORKFLOW.md)
+- [x] Empty-result date ranges → 200 + empty array + message, not an error
+      (history endpoint; extended the same principle to PR's "no data at
+      all" case too)
+- [ ] Single-data-point exercise → explicit "insufficient data" signal —
+      **N/A, feature 4 (progress chart) not built** (optional, skipped per
+      scope)
+- [ ] Timezone strategy documented in README — documented in
+      docs/architecture.md §8; still needs porting into README.md
+- [x] Concurrent writes handled (bulk insert is one `@Transactional()`
+      block; verified e2e that a bad unit anywhere in a batch rolls back
+      the whole batch, not just that entry)
+- [ ] Performance sanity-checked against a 50k-row seed for one user — not
+      yet done; queries are index-backed by design (see
+      docs/database-schema.md) but not load-tested against real volume
 
 ## Architecture & extensibility
 
-- [ ] New weight unit addable via one new file + one registration line
-      (prove it: actually add `stone` as a demonstration, or explain how in
-      the README if time-constrained)
-- [ ] Exercise → muscle group mapping is seeded data, not hardcoded logic
-- [ ] Insights (if built) use the plugin/strategy pattern — new insight =
-      new class + one registration line
+- [x] New weight unit addable via one new file + one registration line —
+      not yet *demonstrated* by actually adding `stone`; the design
+      (`core/units/weight-units.registry.ts`) makes it a one-line change,
+      explain/optionally demo in the video
+- [x] Exercise → muscle group mapping is seeded data
+      (`modules/exercises/seed/exercises.seed.json`), not hardcoded logic
+- [ ] Insights (if built) use the plugin/strategy pattern — **not built**
+      (feature 5, optional, skipped per scope); design is documented in
+      docs/architecture.md §6 for the video walkthrough
 
 ## Deliverables
 
