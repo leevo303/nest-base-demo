@@ -1,0 +1,87 @@
+[
+  {
+    "name": "Barbell Bench Press",
+    "muscleGroup": "chest",
+    "aliases": ["Bench Press", "Flat Bench Press"]
+  },
+  {
+    "name": "Incline Bench Press",
+    "muscleGroup": "chest",
+    "aliases": ["Incline Barbell Press"]
+  },
+  {
+    "name": "Push-Up",
+    "muscleGroup": "chest",
+    "aliases": ["Pushup", "Press-Up"]
+  },
+  {
+    "name": "Barbell Back Squat",
+    "muscleGroup": "legs",
+    "aliases": ["Squat", "Back Squat"]
+  },
+  {
+    "name": "Front Squat",
+    "muscleGroup": "legs",
+    "aliases": []
+  },
+  {
+    "name": "Leg Press",
+    "muscleGroup": "legs",
+    "aliases": []
+  },
+  {
+    "name": "Deadlift",
+    "muscleGroup": "back",
+    "aliases": ["Conventional Deadlift"]
+  },
+  {
+    "name": "Romanian Deadlift",
+    "muscleGroup": "back",
+    "aliases": ["RDL"]
+  },
+  {
+    "name": "Barbell Row",
+    "muscleGroup": "back",
+    "aliases": ["Bent-Over Row"]
+  },
+  {
+    "name": "Pull-Up",
+    "muscleGroup": "back",
+    "aliases": ["Pullup", "Chin-Up"]
+  },
+  {
+    "name": "Lat Pulldown",
+    "muscleGroup": "back",
+    "aliases": []
+  },
+  {
+    "name": "Overhead Press",
+    "muscleGroup": "shoulders",
+    "aliases": ["Military Press", "Shoulder Press"]
+  },
+  {
+    "name": "Lateral Raise",
+    "muscleGroup": "shoulders",
+    "aliases": ["Side Raise"]
+  },
+  {
+    "name": "Barbell Curl",
+    "muscleGroup": "arms",
+    "aliases": ["Bicep Curl"]
+  },
+  {
+    "name": "Tricep Pushdown",
+    "muscleGroup": "arms",
+    "aliases": ["Triceps Pushdown"]
+  },
+  {
+    "name": "Plank",
+    "muscleGroup": "core",
+    "aliases": []
+  },
+  {
+    "name": "Hanging Leg Raise",
+    "muscleGroup": "core",
+    "aliases": ["Leg Raise"]
+  }
+]

@@ -70,7 +70,7 @@ aggregating, which defeats index-only aggregation and doesn't scale to the
 | `idx_workout_entries_user_exercise` | `workout_entries (user_id, exercise_name)` | PR lookups, progress chart queries scoped to one exercise |
 | `idx_workout_entries_exercise_trgm` | `workout_entries USING gin (exercise_name gin_trgm_ops)` | partial/fuzzy match filter in history (`pg_trgm` extension) — plain `LIKE '%x%'` can't use a B-tree index; trigram GIN index can |
 | `idx_workout_sets_entry` | `workout_sets (entry_id)` | join from entry → sets (also covered by the FK, but explicit for clarity) |
-| `idx_exercises_name` | `exercises (name)` | unique, also used for muscle-group join lookups |
+| *(implicit)* | `exercises (name)` UNIQUE constraint | Postgres backs a UNIQUE constraint with an index automatically — no separate `CREATE INDEX` needed; used for the muscle-group lookup join |
 
 All PR/aggregation queries filter by `user_id` first (high selectivity, every
 query is scoped to one user), then `exercise_name`/`date` — index column
