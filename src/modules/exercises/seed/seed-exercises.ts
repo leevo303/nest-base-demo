@@ -1,5 +1,5 @@
 import dataSource from '../../../../typeOrm.config';
-import exercisesSeed from './exercises.seed.json';
+import * as exercisesSeed from './exercises.seed.json';
 import { Exercise } from '../entities/exercise.entity';
 
 /**
