@@ -17,6 +17,42 @@ import { Response } from 'express';
 
 import { logger } from '../logger/index.logger';
 
+/**
+ * class-validator nests constraint violations under `children` for
+ * @ValidateNested() properties (e.g. an array of DTOs) instead of putting
+ * them on `constraints` directly. Flattens the whole tree into
+ * `{ "entries[0].sets[0].weight": "isPositive" }`-style paths so nested DTOs
+ * (bulk endpoints) get real messageErrors instead of an empty object.
+ */
+function flattenValidationErrors(
+  errors: ValidationError[],
+  parentPath = '',
+): Record<string, string> {
+  const result: Record<string, string> = {};
+
+  for (const error of errors) {
+    const isArrayIndex = /^\d+$/.test(error.property);
+    const path = !parentPath
+      ? error.property
+      : isArrayIndex
+        ? `${parentPath}[${error.property}]`
+        : `${parentPath}.${error.property}`;
+
+    if (error.constraints) {
+      const validateKey = Object.keys(error.constraints)[0];
+      if (validateKey) {
+        result[path] = validateKey;
+      }
+    }
+
+    if (error.children?.length) {
+      Object.assign(result, flattenValidationErrors(error.children, path));
+    }
+  }
+
+  return result;
+}
+
 @Injectable()
 @Catch()
 export class ExceptionFilter extends BaseExceptionFilter {
@@ -36,21 +72,11 @@ export class ExceptionFilter extends BaseExceptionFilter {
     if (error instanceof BadRequestException) {
       const newError = error as BadRequestException;
       const data = newError.getResponse() as { message: ValidationError[] };
-      const errorsValidations: { [key: string]: string } = {};
-
-      if (Array.isArray(data.message)) {
-        data.message.forEach((item) => {
-          if (typeof item.constraints !== 'object') {
-            return;
-          }
-
-          const validateKey = Object.keys(item.constraints)[0];
-
-          if (validateKey && item.property) {
-            errorsValidations[item.property] = validateKey;
-          }
-        });
-      }
+      const errorsValidations: { [key: string]: string } = Array.isArray(
+        data.message,
+      )
+        ? flattenValidationErrors(data.message)
+        : {};
 
       logger.warn(
         `StatusCode : ${HttpStatus.BAD_REQUEST}, Message: ${newError.message}, Error : ${JSON.stringify(errorsValidations)}`,
