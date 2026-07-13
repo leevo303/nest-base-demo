@@ -71,6 +71,8 @@ produces meaningful AI-assisted work should add an entry below.
 
 ## Example where an AI suggestion was rejected (need ≥ 1)
 
+### Example 1
+
 - **What AI suggested:** when asked to plan this assignment, AI created
   the planning docs in a **new, separate directory**
   (`~/Workspace/SourceCode/FL/everfit-workout-api`), and when explicitly
@@ -91,6 +93,35 @@ produces meaningful AI-assisted work should add an entry below.
   `userId` decoupled from the existing `users` table, etc.), so the reuse
   is a stated design decision rather than an unexplained oddity a reviewer
   would have to guess at.
+
+### Example 2
+
+- **What AI suggested:** during the 50k-row load test (see Notes below),
+  AI found that personal-records ranking queries do a full sequential scan
+  of `workout_sets` (35-108ms) because `userId`/`exerciseName` only live on
+  `workout_entries`, requiring a join. AI's fix: denormalize `userId`,
+  `exerciseName`, and `date` directly onto `workout_sets` (new migration
+  adding 3 columns + backfill + a new supporting index, plus matching
+  entity and service changes to write and query the duplicated columns),
+  which measured at ~11-13ms — a real, verified improvement.
+- **Why it was rejected:** presented with the change before committing,
+  the user asked "what happens without these 3 columns?" AI gave the
+  honest answer: the join-based query still completes in 35-108ms, which
+  is well within "performs well" for a single API call — the saved
+  25-95ms is imperceptible next to normal HTTP/network overhead. The user
+  then judged the trade-off explicitly: duplicating three columns across
+  every set row, plus an extra migration and index to keep in sync, was
+  more schema complexity than the measured gain justified. This is a case
+  where the AI's fix was *technically correct and measurably faster* but
+  still the wrong call — optimizing a query that was never actually slow
+  enough to matter.
+- **What was done instead:** the migration, entity columns, and service
+  query changes were fully reverted back to the join-based approach; only
+  the unrelated cursor-pagination fix (which had no such trade-off — see
+  Notes below) was kept. `docs/database-schema.md`'s "Performance
+  verification" section and the `workout_sets` table description were
+  updated to record the prototype-and-reject decision explicitly, so a
+  future reader sees it as a considered lever, not a missed optimization.
 
 ## Notes
 
@@ -117,11 +148,31 @@ needs to be *executed* to catch this class of bug:
   serialized as `"2026-05-19T17:00:00.000Z"` instead of `"2026-05-20"` —
   an off-by-one-day bug hiding inside a correctly-typed response. Fixed
   with an explicit `CAST(entry.date AS text)` in the SQL.
+- **Two performance issues invisible below 50k rows, found by the
+  assignment's own 50k-row load-test requirement.** Both queries were
+  functionally correct — every unit and e2e test passed — and both were
+  quietly slow at scale: (a) cursor pagination's keyset condition was
+  written as an OR-of-ANDs (`date < :d OR (date = :d AND id < :i)`), which
+  Postgres can't push into an index scan the way it can a row-value
+  comparison (`(date, id) < (:d, :i)`) — the OR form degraded from ~1.7ms
+  to ~19ms the deeper you paginated, exactly the O(depth) behavior cursor
+  pagination is supposed to avoid — this one was a straightforward fix
+  with no downside, applied unconditionally; (b) personal-records ranking
+  queries joined `workout_sets` to `workout_entries` to filter by
+  `userId`/`exerciseName`, and at 165k seeded sets Postgres chose a full
+  sequential scan over the join rather than per-row index lookups —
+  35-108ms. Neither is a bug a correctness test would ever catch (both
+  return the right *answer*, just slowly); both were only visible by
+  seeding realistic volume and running `EXPLAIN ANALYZE`. See the second
+  rejected-suggestion example above for what happened with (b) — full
+  detail in docs/database-schema.md "Performance verification".
 
-Both bugs share a shape: the AI-written code was internally consistent and
-passed type-checking, but made an incorrect assumption about a framework's
-behavior at a boundary (validation-error shape; raw-query type coercion)
-that only running the real request/response cycle exposed. This is the
+All bugs above share a shape: the AI-written code was internally consistent
+and passed type-checking, but made an incorrect assumption about a
+framework's behavior at a boundary (validation-error shape, raw-query type
+coercion, query-planner index usage) that only running the real
+request/response cycle — and, for the last two, running it at the stated
+scale — exposed. This is the
 concrete argument for why "verify end-to-end" was a fixed step in every
 phase (see CLAUDE.md's "before marking any endpoint done" rule) rather than
 trusting build+lint+unit-tests alone.

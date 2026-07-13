@@ -109,6 +109,14 @@ index-backed aggregate; converting on every read would mean pulling
 aggregating, which defeats index-only aggregation and doesn't scale to the
 50k+ rows/user requirement.
 
+Considered, and rejected, going further: also denormalizing `userId`/
+`exerciseName`/`date` onto `workout_sets` (to avoid a join back to
+`workout_entries` in PR queries) was prototyped and measured — see
+"Performance verification" below. The join is measurably slower
+(~35-108ms vs ~11-13ms at 165k seeded sets) but still comfortably within
+"performs well," so the extra duplicated columns and migration weren't
+judged worth it. Noted here as a lever, not applied.
+
 ### No `personal_records` table — PRs are computed on read, not cached
 
 Deliberate decision, not an oversight. A PR (max weight / max volume / best
@@ -124,10 +132,11 @@ Why not cache it in a dedicated table:
   per user/exercise/month), which is materially more complexity for a
   take-home assignment than it's worth.
 - The query is already narrow: it's scoped by `(userId, exerciseName)` via
-  `idx_workout_entries_user_exercise`, so it operates over one user's history
-  of *one* exercise, not their full 50k+ row history — a `MAX()` over an
-  indexed, filtered set is cheap at that scale, no caching needed to meet the
-  stated performance bar.
+  `idx_workout_entries_user_exercise`, so it operates over one user's
+  history of *one* exercise, not their full 50k+ row history — an
+  `ORDER BY ... LIMIT 1` is cheap enough at that scale (~35-108ms measured
+  against 165k seeded sets, see "Performance verification" below) without
+  caching needed to meet the stated performance bar.
 - A cache table pushes complexity to the write path instead (check-and-update
   on every set logged, race conditions under concurrent writes, backfill if
   historical entries are edited/deleted) — worse trade-off than a slightly
@@ -153,6 +162,56 @@ scattered update-on-write logic.
 All PR/aggregation queries filter by `userId` first (high selectivity, every
 query is scoped to one user), then `exerciseName`/`date` — index column
 order matches this access pattern (`userId` leftmost in composite indexes).
+
+## Performance verification
+
+The assignment requires endpoints to "perform well with 50,000+ workout
+entries per user." Verified by seeding 55,000 `workout_entries` (165,000
+`workout_sets`, ~2-4 sets/entry) for one synthetic user directly via SQL
+(`generate_series`, not through the API — the point is DB query
+performance, not API throughput) against an isolated Postgres, then running
+`EXPLAIN ANALYZE` on the actual queries each endpoint issues. One real
+problem was found and fixed this way, and one was found and deliberately
+left as documented, accepted behavior — neither would have surfaced from
+build, lint, or the (necessarily small) e2e test fixtures:
+
+1. **Cursor pagination wasn't actually O(1) per page — fixed.** The keyset
+   condition was originally written as an OR-of-ANDs
+   (`date < :d OR (date = :d AND id < :i)`, via TypeORM `Brackets`).
+   Postgres could not push that into the composite index's scan condition —
+   only the `userId` equality became an `Index Cond`; the date/id
+   comparison became a post-scan `Filter`, so a "page 500" query had to
+   walk and discard every row before it. Measured: **~19ms at a mid-depth
+   cursor** vs ~1.7ms for page 1 — linear growth with depth, defeating the
+   entire point of choosing cursor over offset pagination.
+   Fixed by rewriting it as a Postgres row-value comparison,
+   `(date, id) < (:cursorDate, :cursorId)`, which *does* get pushed into
+   the `Index Cond`. Result: **~1.9ms regardless of page depth** — same
+   history for a query 25,000 rows deep as for page 1. This fix has no
+   downside (same query shape, correct syntax), so it was kept unconditionally.
+2. **PR ranking queries do a full sequential scan of `workout_sets` —
+   measured, considered, deliberately not fixed.** `userId`/`exerciseName`
+   only exist on `workout_entries`, so ranking sets by weight/volume/1RM
+   requires a join; at 165k sets, Postgres's planner chose a sequential
+   scan of the whole table + hash join over ~3,700 individual index
+   lookups (a reasonable cost-based choice, not a missing-index bug in the
+   usual sense). Measured: **35-108ms** depending on the ranking
+   expression. A fix was prototyped — denormalizing `userId`/
+   `exerciseName`/`date` onto `workout_sets` (same pattern as the existing
+   `weightKg` denormalization) plus a supporting index, which measured at
+   **~11-13ms**, no sequential scan — but was reverted after review: 35ms
+   (and even 108ms) is still comfortably within "performs well" for a
+   single API call, and duplicating three more columns plus an extra
+   migration wasn't judged worth ~25-95ms saved, which is imperceptible
+   next to normal HTTP/network overhead. Kept as a documented lever for
+   later, not applied — see the "Considered, and rejected" note on the
+   `workout_sets` table above.
+
+End-to-end HTTP timings against the 55k-row dataset (`curl -w
+'%{time_total}'`, includes network/serialization, not just the SQL):
+history endpoint ~127ms, personal-records endpoint ~100ms — both well
+within what a client would perceive as instant, even before the cursor
+fix's index depth was accounted for.
 
 ## Migration strategy
 

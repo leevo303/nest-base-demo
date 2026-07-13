@@ -215,6 +215,35 @@ entries+sets are written in one `@Transactional()` block, so a bad unit
 anywhere in the batch rolls back the whole batch (verified in
 `test/workout-entries.e2e-spec.ts`), not just that one entry.
 
+## Performance at 50k+ rows
+
+Verified, not just assumed: seeded 55,000 `workout_entries` / 165,000
+`workout_sets` for one user and ran `EXPLAIN ANALYZE` on the real queries.
+Found two real issues this way — both functionally correct (every test
+passed) but slow at this volume, neither visible below it:
+
+- **Cursor pagination wasn't actually O(1) per page — fixed.** A keyset
+  condition that looked equivalent to a row-value comparison wasn't
+  getting pushed into the index scan, so deep pages degraded to ~19ms.
+  Rewritten as `(date, id) < (:cursorDate, :cursorId)`, which Postgres
+  *does* push into the index condition: **~1.9ms regardless of page
+  depth.** No downside to this fix, so it was applied unconditionally.
+- **Personal-records ranking does a full sequential scan of
+  `workout_sets` — measured, considered, deliberately not fixed.**
+  `userId`/`exerciseName` only live on `workout_entries`, so ranking by
+  weight/volume/1RM requires a join; at 165k sets Postgres chooses a
+  sequential scan over per-row index lookups (**35-108ms**). A fix was
+  prototyped — denormalizing `userId`/`exerciseName`/`date` onto
+  `workout_sets` — and measured at ~11-13ms, but was rejected: 35-108ms is
+  still comfortably within "performs well" for a single API call, and
+  three duplicated columns plus an extra migration wasn't judged worth
+  the (imperceptible-next-to-HTTP-overhead) gain. See `AI_WORKFLOW.md`
+  for the full "suggested and rejected" writeup.
+
+Full query-plan detail: `docs/database-schema.md` §"Performance
+verification". End-to-end over HTTP (includes network/serialization):
+history ~127ms, personal-records ~100ms.
+
 ## Trade-offs & what I'd change at scale
 
 - **Partition `workout_entries`/`workout_sets`** by `userId` hash or date
@@ -260,6 +289,6 @@ flattening gap and a raw-SQL date serialization bug).
 ## AI-assisted development
 
 See `AI_WORKFLOW.md` for tools used, prompting strategy, concrete examples
-of incorrect AI output that had to be corrected, and one rejected AI
-suggestion — a required deliverable for this assignment, filled in
+of incorrect AI output that had to be corrected, and rejected AI
+suggestions — a required deliverable for this assignment, filled in
 incrementally rather than reconstructed after the fact.

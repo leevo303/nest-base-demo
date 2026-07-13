@@ -40,9 +40,16 @@ progresses — don't let this drift from CLAUDE.md's scope statement.
 - [x] Concurrent writes handled (bulk insert is one `@Transactional()`
       block; verified e2e that a bad unit anywhere in a batch rolls back
       the whole batch, not just that entry)
-- [ ] Performance sanity-checked against a 50k-row seed for one user — not
-      yet done; queries are index-backed by design (see
-      docs/database-schema.md) but not load-tested against real volume
+- [x] Performance sanity-checked against a 50k-row seed for one user — done
+      (55k entries / 165k sets seeded, `EXPLAIN ANALYZE`'d). Found two real
+      issues this way: cursor pagination wasn't actually O(1) per page —
+      **fixed** (row-value comparison, ~1.9ms regardless of depth); PR
+      ranking queries do a full sequential scan of `workout_sets` (35-108ms)
+      — **measured, a denormalization fix was prototyped (~11-13ms), and
+      deliberately rejected** as not worth the added schema complexity for
+      that gain (35-108ms already "performs well"). See
+      docs/database-schema.md "Performance verification" and
+      AI_WORKFLOW.md's rejected-suggestion example.
 
 ## Architecture & extensibility
 

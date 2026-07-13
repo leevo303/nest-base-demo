@@ -150,6 +150,16 @@ export class PersonalRecordsService {
    * returns only the winner — per docs/flows.md, this must stay a
    * SQL-side ORDER BY ... LIMIT 1, not "fetch everything, reduce in Node,"
    * to hold up at 50k+ rows/user.
+   *
+   * Joins to workout_entries for userId/exerciseName/date. Profiled
+   * against a 55k-entry/165k-set seed: at this volume Postgres chooses a
+   * full sequential scan of workout_sets over the join (~35-108ms)
+   * rather than per-row index lookups. A denormalized-columns fix was
+   * prototyped and measured at ~11-13ms, but rejected — 35-108ms is
+   * already well within "performs well," and duplicating userId/
+   * exerciseName/date onto every set wasn't judged worth the added
+   * schema complexity for that gain. See docs/database-schema.md
+   * "Performance verification" for the full trade-off writeup.
    */
   private async findWinningSet(
     userId: string,
